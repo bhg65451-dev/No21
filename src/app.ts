@@ -131,10 +131,7 @@ app.post("/api/study-logs", async (req, res, next) => {
       return res.status(400).json({ error: "activityType 須為 card、roleplay 或 checkin；minutes 須為 1 到 1440 的整數。" });
     }
     const user = await prisma.userProfile.findUnique({ where: { id: userId } });
-    if (!user) {
-      await fs.promises.unlink(uploadedPath).catch(() => undefined);
-      return res.status(404).json({ error: "找不到此 userId 對應的使用者。" });
-    }
+    if (!user) return res.status(404).json({ error: "找不到此 userId 對應的使用者。" });
     const log = await prisma.studyLog.create({ data: { userId, activityType, minutes } });
     res.status(201).json({ studyLog: log });
   } catch (error) { next(error); }
@@ -151,9 +148,10 @@ app.get("/api/checkins", async (req, res, next) => {
 });
 
 app.post("/api/checkins", upload.single("audio"), async (req: Request, res: Response, next: NextFunction) => {
-  const uploadedPath = req.file?.path;
+  let uploadedPath = "";
   try {
     if (!req.file) return res.status(400).json({ error: "請以 audio 欄位上傳音檔。" });
+    uploadedPath = req.file.path;
     const promptTitle = typeof req.body.promptTitle === "string" ? req.body.promptTitle.trim() : "";
     const durationSec = Number(req.body.durationSec);
     const userId = typeof req.body.userId === "string" ? req.body.userId : demoUserId;
@@ -166,7 +164,10 @@ app.post("/api/checkins", upload.single("audio"), async (req: Request, res: Resp
       return res.status(400).json({ error: "durationSec 必須是 1 到 20 秒的整數。" });
     }
     const user = await prisma.userProfile.findUnique({ where: { id: userId } });
-    if (!user) return res.status(404).json({ error: "找不到此 userId 對應的使用者。" });
+    if (!user) {
+      await fs.promises.unlink(uploadedPath).catch(() => undefined);
+      return res.status(404).json({ error: "找不到此 userId 對應的使用者。" });
+    }
     const checkin = await prisma.voiceCheckin.create({ data: {
       userId, promptTitle, audioPath: `/uploads/${path.basename(req.file.filename)}`, durationSec
     } });
