@@ -1,0 +1,87 @@
+﻿generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ActivityType {
+  card
+  roleplay
+  checkin
+
+  @@map("activity_type")
+}
+
+model UserProfile {
+  id                 String      @id @default(uuid()) @db.Uuid
+  displayName        String      @map("display_name")
+  primaryDialect     String      @default("sixian") @map("primary_dialect")
+  compareDialect     String      @default("hailu") @map("compare_dialect")
+  weeklyGoalMinutes  Int         @default(150) @map("weekly_goal_minutes")
+  voiceCheckins      VoiceCheckin[]
+  studyLogs          StudyLog[]
+
+  @@map("user_profiles")
+}
+
+model WorkplaceCard {
+  id                 String   @id @default(uuid()) @db.Uuid
+  topic              String
+  mandarinTerm       String   @map("mandarin_term")
+  naturalMixedSay    String   @map("natural_mixed_say")
+  sixianText         String   @map("sixian_text")
+  sixianPinyin       String   @map("sixian_pinyin")
+  sixianAudioUrl     String?  @map("sixian_audio_url")
+  hailuText          String   @map("hailu_text")
+  hailuPinyin        String   @map("hailu_pinyin")
+  hailuAudioUrl      String?  @map("hailu_audio_url")
+  dialectDiffNote    String   @map("dialect_diff_note")
+  elderCheckPrompt   String   @map("elder_check_prompt")
+
+  @@unique([topic, mandarinTerm])
+  @@map("workplace_cards")
+}
+
+model RoleplayTurn {
+  id               String   @id @default(uuid()) @db.Uuid
+  sessionId        String   @map("session_id")
+  scenario         String
+  userInput        String   @map("user_input")
+  suggestedSixian  String   @map("suggested_sixian")
+  suggestedPinyin  String   @map("suggested_pinyin")
+  explanation      String
+  createdAt        DateTime @default(now()) @map("created_at")
+
+  @@index([sessionId, createdAt])
+  @@map("roleplay_turns")
+}
+
+model VoiceCheckin {
+  id           String      @id @default(uuid()) @db.Uuid
+  userId       String      @map("user_id") @db.Uuid
+  promptTitle  String      @map("prompt_title")
+  audioPath    String      @map("audio_path")
+  durationSec  Int         @map("duration_sec")
+  likesCount   Int         @default(0) @map("likes_count")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  user         UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@map("voice_checkins")
+}
+
+model StudyLog {
+  id           String      @id @default(uuid()) @db.Uuid
+  userId       String      @map("user_id") @db.Uuid
+  activityType ActivityType @map("activity_type")
+  minutes      Int
+  createdAt    DateTime    @default(now()) @map("created_at")
+  user         UserProfile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("study_logs")
+}
+

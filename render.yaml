@@ -1,0 +1,34 @@
+﻿services:
+  - type: web
+    name: hakka-workplace-learning-api
+    runtime: node
+    plan: starter
+    buildCommand: npm install && npm run build
+    preDeployCommand: npx prisma migrate deploy && node dist/prisma/seed.js
+    startCommand: npm start
+    healthCheckPath: /api/health
+    disk:
+      name: checkin-audio
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: DATABASE_URL
+        fromDatabase:
+          name: hakka-workplace-learning-db
+          property: connectionString
+      - key: UPLOAD_DIR
+        value: /var/data/uploads
+      - key: WEEK_TIME_ZONE
+        value: Asia/Taipei
+      - key: DEFAULT_USER_ID
+        value: 00000000-0000-4000-8000-000000000001
+
+
+databases:
+  - name: hakka-workplace-learning-db
+    plan: basic-256mb
+    databaseName: hakka_learning
+    user: hakka_learning
+
