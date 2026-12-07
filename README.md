@@ -77,3 +77,16 @@ Prisma schema 位於 `prisma/schema.prisma`；初始 migration 將五張表映�
 
 
 
+
+
+## Docker
+
+專案根目錄提供 Dockerfile。先設定 .env 中的 DATABASE_URL，再建置並啟動：
+
+```sh
+docker build -t hakka-learning-api .
+docker run --env-file .env -p 3000:3000 -v hakka-uploads:/app/uploads hakka-learning-api
+```
+
+容器啟動時會先執行 Prisma migrations 與 seed，再啟動 API。
+
