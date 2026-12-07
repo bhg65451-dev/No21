@@ -88,5 +88,5 @@ docker build -t hakka-learning-api .
 docker run --env-file .env -p 3000:3000 -v hakka-uploads:/app/uploads hakka-learning-api
 ```
 
-容器啟動時會先執行 Prisma migrations 與 seed，再啟動 API。
+容器建置階段只用暫用 `DATABASE_URL` 產生 Prisma Client，不會連線資料庫；啟動容器時必須提供正式 `DATABASE_URL`，容器會先執行 migrations 與 seed，再啟動 API。
 

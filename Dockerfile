@@ -4,7 +4,9 @@ WORKDIR /app
 
 COPY package.json ./
 COPY prisma ./prisma
-RUN npm install
+# Prisma validates DATABASE_URL while generating its client during postinstall.
+# Use a build-only placeholder; the deployed container must provide its real URL.
+RUN DATABASE_URL="postgresql://postgres:postgres@localhost:5432/build?schema=public" npm install
 
 COPY tsconfig.json ./
 COPY src ./src
