@@ -1,4 +1,4 @@
-﻿# 客語職場學習平台 API
+# 客語職場學習平台 API
 
 提供給 32 歲上班族、中級客語學習者使用的四縣腔優先練習後端，同時保留海陸腔對照。使用 Node.js 20、Express、TypeScript、Prisma 與 PostgreSQL，可部署至 Render。
 

@@ -1,4 +1,4 @@
-﻿CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 CREATE TYPE "activity_type" AS ENUM ('card', 'roleplay', 'checkin');
 
 CREATE TABLE "user_profiles" (
