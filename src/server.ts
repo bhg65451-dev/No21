@@ -2,7 +2,7 @@ import "dotenv/config";
 import { app, prisma } from "./app";
 
 const port = Number(process.env.PORT || 3000);
-const server = app.listen(port, () => console.log(`客語學習 API listening on ${port}`));
+const server = app.listen(port, () => console.log(`Hakka learning API listening on ${port}`));
 
 async function shutdown() {
   server.close();

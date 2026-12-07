@@ -9,7 +9,17 @@ import { Prisma, PrismaClient } from "@prisma/client";
 
 export const prisma = new PrismaClient();
 export const app = express();
-app.use(cors());
+const allowedOrigins = new Set([
+  process.env.FRONTEND_ORIGIN,
+  "http://localhost:5173",
+  "http://127.0.0.1:5173"
+].filter((origin): origin is string => Boolean(origin)));
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.has(origin)) return callback(null, true);
+    return callback(new Error("CORS origin not allowed"));
+  }
+}));
 app.use(express.json({ limit: "100kb" }));
 
 const uploadDir = path.resolve(process.env.UPLOAD_DIR || "uploads");
@@ -25,7 +35,7 @@ const upload = multer({
   limits: { fileSize: 2 * 1024 * 1024, files: 1 },
   fileFilter: (_req, file, callback) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    if (!allowedExtensions.has(ext)) return callback(new Error("不支援的音檔格式。請上傳 mp3、m4a、wav、ogg、webm 或 aac。"));
+    if (!allowedExtensions.has(ext) || !file.mimetype.startsWith("audio/")) return callback(new Error("UNSUPPORTED_AUDIO_EXTENSION"));
     callback(null, true);
   }
 });
@@ -58,33 +68,37 @@ app.get("/api/cards", async (req, res, next) => {
 });
 
 const makeMockReply = (input: string) => {
-  const trimmed = input.trim();
-  const replacements: Array<[RegExp, string]> = [
-    [/大家/g, "大家"], [/我們/g, "𠊎兜"], [/我/g, "𠊎"], [/你們/g, "你兜"],
-    [/一起/g, "共下"], [/今天/g, "今晡日"], [/明天/g, "天光日"], [/現在/g, "這下"],
-    [/工作/g, "事情"], [/開會/g, "開會"], [/可以/g, "做得"], [/很/g, "蓋"], [/謝謝/g, "承蒙"]
+  let suggested = input.trim();
+  const replacements: Array<[string, string]> = [
+    ["\u6211\u5011", "\u{2008e}\u515c"],
+    ["\u5927\u5bb6", "\u5927\u5bb6"],
+    ["\u4e00\u8d77", "\u5171\u4e0b"],
+    ["\u4eca\u5929", "\u4eca\u6661\u65e5"],
+    ["\u660e\u5929", "\u5929\u5149\u65e5"],
+    ["\u73fe\u5728", "\u9019\u4e0b"],
+    ["\u8b1d\u8b1d", "\u627f\u8499"],
+    ["\u5de5\u4f5c", "\u4e8b\u60c5"],
+    ["\u53ef\u4ee5", "\u505a\u5f97"]
   ];
-  let suggested = trimmed;
-  for (const [pattern, replacement] of replacements) suggested = suggested.replace(pattern, replacement);
-  if (suggested === trimmed) suggested = `𠊎想講：${trimmed}`;
+  for (const [from, to] of replacements) suggested = suggested.replaceAll(from, to);
+  if (suggested === input.trim()) suggested = "\u{2008e}\u60f3\u8b1b\uff1a" + suggested;
   return {
     suggestedSixian: suggested,
-    suggestedPinyin: "（示範拼音：建議搭配卡片音檔及長輩讀音確認）",
-    explanation: "規則式客語練習建議，優先替換常見代詞與日常用語；實際四縣腔用字、聲調會因地區與家庭習慣略有不同，請再向長輩確認。",
-    source: "mock"
+    suggestedPinyin: "\uff08\u62fc\u97f3\u8acb\u642d\u914d\u9577\u8f29\u8b80\u97f3\u78ba\u8a8d\uff09",
+    explanation: "\u898f\u5247\u5f0f\u7df4\u7fd2\u5efa\u8b70\uff0c\u5e38\u7528\u8a5e\u53ef\u4f9d\u60c5\u5883\u66ff\u63db\uff1b\u5be6\u969b\u56db\u7e23\u8154\u7528\u5b57\u8207\u8072\u8abf\u6703\u56e0\u5730\u5340\u3001\u5bb6\u5ead\u7fd2\u6163\u7565\u6709\u4e0d\u540c\uff0c\u53ef\u5411\u9577\u8f29\u78ba\u8a8d\u3002",
+    source: "mock" as const
   };
 };
-
 app.post("/api/roleplay/reply", async (req, res, next) => {
   try {
     const { scenario, userInput, sessionId } = req.body ?? {};
     const roleplayUserId = typeof req.body?.userId === "string" ? req.body.userId : demoUserId;
     const learner = await prisma.userProfile.findUnique({ where: { id: roleplayUserId } });
-    if (!learner) return res.status(404).json({ error: "找不到此 userId 對應的使用者。" });
+    if (!learner) return res.status(404).json({ error: "Related record not found." });
     if (typeof scenario !== "string" || !scenario.trim() || typeof userInput !== "string" || !userInput.trim()) {
-      return res.status(400).json({ error: "scenario 與 userInput 為必填文字。" });
+      return res.status(400).json({ error: "Invalid request." });
     }
-    if (scenario.length > 300 || userInput.length > 2000) return res.status(400).json({ error: "情境最多 300 字，輸入最多 2,000 字。" });
+    if (scenario.length > 300 || userInput.length > 2000) return res.status(400).json({ error: "Invalid request." });
     const key = process.env.LLM_API_KEY;
     let result = makeMockReply(userInput);
     if (key) {
@@ -96,7 +110,7 @@ app.post("/api/roleplay/reply", async (req, res, next) => {
             model: process.env.LLM_MODEL || "gpt-4o-mini",
             temperature: 0.4,
             messages: [
-              { role: "system", content: "你是客語四縣腔教練。把使用者的職場話語改寫成自然、適合中級學習者的四縣腔口語，避免捏造不確定的拼音。以 JSON 回覆：suggestedSixian、suggestedPinyin、explanation。" },
+              { role: "system", content: "You are a Sixian Hakka coach. Rewrite workplace phrases in natural conversational Sixian Hakka for intermediate adult learners. Return JSON keys suggestedSixian, suggestedPinyin, explanation. Never invent uncertain romanization; leave it empty if unknown." },
               { role: "user", content: JSON.stringify({ scenario, userInput }) }
             ],
             response_format: { type: "json_object" }
@@ -128,10 +142,10 @@ app.post("/api/study-logs", async (req, res, next) => {
     const userId = typeof req.body?.userId === "string" ? req.body.userId : demoUserId;
     const { activityType, minutes } = req.body ?? {};
     if (!["card", "roleplay", "checkin"].includes(activityType) || !Number.isInteger(minutes) || minutes < 1 || minutes > 1440) {
-      return res.status(400).json({ error: "activityType 須為 card、roleplay 或 checkin；minutes 須為 1 到 1440 的整數。" });
+      return res.status(400).json({ error: "Invalid request." });
     }
     const user = await prisma.userProfile.findUnique({ where: { id: userId } });
-    if (!user) return res.status(404).json({ error: "找不到此 userId 對應的使用者。" });
+    if (!user) return res.status(404).json({ error: "Related record not found." });
     const log = await prisma.studyLog.create({ data: { userId, activityType, minutes } });
     res.status(201).json({ studyLog: log });
   } catch (error) { next(error); }
@@ -150,23 +164,23 @@ app.get("/api/checkins", async (req, res, next) => {
 app.post("/api/checkins", upload.single("audio"), async (req: Request, res: Response, next: NextFunction) => {
   let uploadedPath = "";
   try {
-    if (!req.file) return res.status(400).json({ error: "請以 audio 欄位上傳音檔。" });
+    if (!req.file) return res.status(400).json({ error: "Invalid request." });
     uploadedPath = req.file.path;
     const promptTitle = typeof req.body.promptTitle === "string" ? req.body.promptTitle.trim() : "";
     const durationSec = Number(req.body.durationSec);
     const userId = typeof req.body.userId === "string" ? req.body.userId : demoUserId;
     if (!promptTitle || promptTitle.length > 120) {
       await fs.promises.unlink(uploadedPath).catch(() => undefined);
-      return res.status(400).json({ error: "promptTitle 必填且不得超過 120 字。" });
+      return res.status(400).json({ error: "Invalid request." });
     }
     if (!Number.isInteger(durationSec) || durationSec < 1 || durationSec > 20) {
       await fs.promises.unlink(uploadedPath).catch(() => undefined);
-      return res.status(400).json({ error: "durationSec 必須是 1 到 20 秒的整數。" });
+      return res.status(400).json({ error: "Invalid request." });
     }
     const user = await prisma.userProfile.findUnique({ where: { id: userId } });
     if (!user) {
       await fs.promises.unlink(uploadedPath).catch(() => undefined);
-      return res.status(404).json({ error: "找不到此 userId 對應的使用者。" });
+      return res.status(404).json({ error: "Related record not found." });
     }
     const checkin = await prisma.voiceCheckin.create({ data: {
       userId, promptTitle, audioPath: `/uploads/${path.basename(req.file.filename)}`, durationSec
@@ -182,7 +196,7 @@ app.post("/api/checkins", upload.single("audio"), async (req: Request, res: Resp
 app.post("/api/checkins/:id/like", async (req, res, next) => {
   try {
     const result = await prisma.voiceCheckin.updateMany({ where: { id: req.params.id }, data: { likesCount: { increment: 1 } } });
-    if (!result.count) return res.status(404).json({ error: "找不到這筆錄音。" });
+    if (!result.count) return res.status(404).json({ error: "Related record not found." });
     const checkin = await prisma.voiceCheckin.findUnique({ where: { id: req.params.id }, select: { id: true, likesCount: true } });
     res.json({ checkin });
   } catch (error) { next(error); }
@@ -208,7 +222,7 @@ app.get("/api/weekly-summary", async (req, res, next) => {
   try {
     const userId = typeof req.query.userId === "string" ? req.query.userId : demoUserId;
     const user = await prisma.userProfile.findUnique({ where: { id: userId } });
-    if (!user) return res.status(404).json({ error: "找不到此 userId 對應的使用者。" });
+    if (!user) return res.status(404).json({ error: "Related record not found." });
     const timeZone = process.env.WEEK_TIME_ZONE || "Asia/Taipei";
     const now = new Date();
     const today = zonedDateParts(now, timeZone);
@@ -238,16 +252,16 @@ app.get("/api/weekly-summary", async (req, res, next) => {
 
 app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
   if (error instanceof multer.MulterError) {
-    const message = error.code === "LIMIT_FILE_SIZE" ? "音檔不可超過 2 MB。" : error.message;
+    const message = error.code === "LIMIT_FILE_SIZE" ? "Audio file must be 2 MB or smaller." : error.message;
     return res.status(400).json({ error: message });
   }
   if (error instanceof Prisma.PrismaClientKnownRequestError) {
-    if (error.code === "P2003" || error.code === "P2025") return res.status(404).json({ error: "找不到相關資料。" });
+    if (error.code === "P2003" || error.code === "P2025") return res.status(404).json({ error: "Related record not found." });
   }
-  const message = error instanceof Error ? error.message : "伺服器發生錯誤。";
-  const status = message.startsWith("不支援的音檔格式") ? 400 : 500;
+  const message = error instanceof Error ? (error.message === "UNSUPPORTED_AUDIO_EXTENSION" ? "Unsupported audio format." : error.message) : "Internal server error.";
+  const status = (error instanceof Error && error.message === "UNSUPPORTED_AUDIO_EXTENSION") || message === "CORS origin not allowed" ? 400 : 500;
   if (status === 500) console.error(error);
-  res.status(status).json({ error: status === 500 ? "伺服器發生錯誤。" : message });
+  res.status(status).json({ error: status === 500 ? "Internal server error." : message });
 });
 
 

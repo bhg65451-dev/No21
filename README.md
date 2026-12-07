@@ -1,92 +1,64 @@
-# 客語職場學習平台 API
+# Hakka Workplace Learning Platform
 
-提供給 32 歲上班族、中級客語學習者使用的四縣腔優先練習後端，同時保留海陸腔對照。使用 Node.js 20、Express、TypeScript、Prisma 與 PostgreSQL，可部署至 Render。
+Backend for intermediate Sixian Hakka learners, with Hailu comparison. The stack is Node.js 20, Express, TypeScript, Prisma, PostgreSQL, React, Vite, and PWA.
 
-## 本機啟動
+## Project layout
 
-需求：Node.js 20 以上、npm、PostgreSQL。
+- `src/`: Express API.
+- `prisma/`: schema, PostgreSQL migration, and 12 workplace vocabulary cards.
+- `frontend/`: mobile-first React PWA.
+- `tests/api.test.ts`: Vitest and Supertest API tests.
+- `render.yaml`: PostgreSQL, API service, persistent upload disk, static frontend, and SPA rewrite.
 
-1. 複製 `.env.example` 為 `.env`，將 `DATABASE_URL` 改成自己的 PostgreSQL 連線字串。
-2. 安裝相依套件並產生 Prisma Client：
+## Run locally
 
-   ```sh
-   npm install
-   npm run db:generate
-   ```
+Requirements: Node.js 20+, npm, and PostgreSQL.
 
-3. 建立資料表並寫入使用者與 12 張示範卡片：
+1. Copy `.env.example` to `.env` and set `DATABASE_URL` to your PostgreSQL connection string.
+2. Install backend packages with `npm install`.
+3. Run `npm run build`, then `npm start`. Startup applies Prisma migrations, seeds the demo profile and cards, and starts the API.
+4. In a second terminal, run `cd frontend`, `npm install`, and `npm run dev`. Vite runs at `http://localhost:5173`; the API defaults to `http://localhost:3000`.
 
-   ```sh
-   npx prisma migrate deploy
-   npm run db:seed
-   ```
+The demo learner ID is `00000000-0000-4000-8000-000000000001`. Seeding is repeatable and updates cards by topic and Mandarin term.
 
-4. 開發模式啟動：
+## Frontend
 
-   ```sh
-   npm run dev
-   ```
+- Home shows weekly minutes, goal progress, three practice links, a weekend family prompt, and manual minute entry for conversations with elders.
+- Workplace cards support topic filters and search. Sixian and its romanization are shown first; natural mixed speech is expandable. Hailu listening comparison explains differences without pronunciation scoring.
+- AI practice includes breakroom conversation, project delay, and explaining a new tool. Learners can mix Mandarin when they get stuck.
+- The 15-second check-in wall records with MediaRecorder, stops automatically at 15 seconds, allows retakes, uploads clips, plays recordings, and supports likes.
+- PWA assets are cached by a service worker for installable mobile use.
 
-預設服務位於 `http://localhost:3000`。範例使用者 ID 為 `00000000-0000-4000-8000-000000000001`。Seed 可重複執行，會更新同主題、同詞目的卡片，不會重複新增。
+Seed cards contain no audio URLs. The UI says when real recordings are unavailable and never presents placeholder audio as a human recording. External audio URLs are labeled as having an unverified source.
 
 ## API
 
-### `GET /api/health`
+- `GET /api/health`: service and database health.
+- `GET /api/cards?topic=technology&q=AI`: card search.
+- `POST /api/roleplay/reply`: JSON `{ "scenario": "...", "userInput": "..." }`. Without `LLM_API_KEY`, returns a local rules-based mock. With a key, tries an OpenAI-compatible Chat Completions endpoint and falls back to mock on failure.
+- `GET /api/checkins`: recent recordings.
+- `POST /api/checkins`: multipart fields `audio`, `promptTitle`, and `durationSec`. Supported extensions: mp3, m4a, wav, ogg, webm, aac. Audio MIME type is required, the file limit is 2 MB, and duration must be 1–20 seconds.
+- `POST /api/checkins/:id/like`: increments likes.
+- `GET /api/weekly-summary`: minutes this week, goal completion, and one elder-verification card.
+- `POST /api/study-logs`: JSON `{ "activityType": "card", "minutes": 5 }` for practice or manually logged conversations.
 
-回報服務與資料庫連線狀態；Render health check 使用此路徑。
+The frontend reads `VITE_API_BASE_URL`. Requests still wait for the backend; if a request takes longer than 2.5 seconds, the interface displays “後端喚醒中”.
 
-### `GET /api/cards?topic=職場簡報&q=AI`
+## Tests
 
-依主題部分比對、或以關鍵字搜尋華語詞、混合說法與兩腔例句，回傳 `{ cards, total }`。
+Run `npm test`. Coverage includes health, card filtering, roleplay mock mode, CORS allow/block behavior, rejection of recordings longer than 20 seconds, rejection of non-audio files, and the 2 MB upload limit. Prisma calls are mocked, so tests do not require PostgreSQL.
 
-### `POST /api/roleplay/reply`
+## Render deployment
 
-JSON body：`{ "scenario": "向主管同步專案進度", "userInput": "我們今天一起開會" }`。回傳改寫、拼音、說明、來源與 turn/session ID，並保存練習紀錄。未設定 `LLM_API_KEY` 時直接使用本機規則式 mock；設定相容 Chat Completions 的金鑰後會嘗試呼叫 LLM，呼叫失敗也會回退至 mock。Mock 是練習提示，不是完整翻譯器。
+The root `render.yaml` defines PostgreSQL, a Node web service, a persistent disk mounted at `/var/data`, and a Vite static site. The API start command applies migrations and seeds before listening. The static site build receives `VITE_API_BASE_URL` and rewrites SPA paths to `index.html`. CORS allows the configured frontend origin and local Vite development origins only.
 
-### `GET /api/checkins?userId=<uuid>`
+The API service uses a paid plan because Render persistent disks require a paid web service. Set `LLM_API_KEY` in the Render dashboard only if the LLM option is needed. Never put secrets in frontend variables.
 
-列出指定使用者最近 100 筆錄音。省略 userId 時使用預設示範使用者。
+## Before pushing to GitHub
 
-### `POST /api/study-logs`
-
-使用 JSON `{ "activityType": "card", "minutes": 5 }` 建立學習紀錄；activityType 限 card、roleplay、checkin，minutes 為 1–1440 整數，userId 可省略。角色扮演與錄音上傳也會自動記一分鐘。
-
-### `POST /api/checkins`
-
-使用 `multipart/form-data`，欄位為 `audio`（mp3、m4a、wav、ogg、webm、aac，最多 2 MB）、`promptTitle`、`durationSec`（1–20 的整數），可選 `userId`。音檔寫入 `UPLOAD_DIR` 並由 `/uploads/...` 提供存取。成功上傳會建立一分鐘 checkin 學習紀錄。
-
-### `POST /api/checkins/:id/like`
-
-將該錄音的喜歡數加一，回傳最新計數。
-
-### `GET /api/weekly-summary?userId=<uuid>`
-
-回傳使用者本週（週一至下週週一、左閉右開）累積分鐘、目標、達成率（可超過 100%）及一張附長輩驗證提示的練習卡。時區由 `WEEK_TIME_ZONE` 設定，預設 `Asia/Taipei`。
-
-`study_logs` 供卡片、角色扮演及錄音等學習活動累積使用；可由應用端依活動建立紀錄。`minutes` 是整數分鐘。
-
-## Render 部署
-
-根目錄的 `render.yaml` 描述 Web Service、PostgreSQL、資料庫 migration、seed、health check，以及 `/var/data` 持久磁碟。將此 repo 連接 Render 後使用 Blueprint 建立服務。Render 會在預部署階段執行 `npx prisma migrate deploy` 與 seed。若需呼叫 LLM，於 Render 設定 `LLM_API_KEY`；不設定可直接使用 mock。
-
-音檔存於 Render 持久磁碟，`UPLOAD_DIR` 預設設為 `/var/data/uploads`。本範本的 Blueprint 使用付費 Web Service 與資料庫規格，可依預算調整 Render plan。
-
-## 資料表
-
-Prisma schema 位於 `prisma/schema.prisma`；初始 migration 將五張表映射為 snake_case，並在 PostgreSQL 對 `voice_checkins.duration_sec` 加上 1–20 秒 CHECK constraint。
-
-
-
-
-
-## Docker
-
-專案根目錄提供 Dockerfile。先設定 .env 中的 DATABASE_URL，再建置並啟動：
-
-```sh
-docker build -t hakka-learning-api .
-docker run --env-file .env -p 3000:3000 -v hakka-uploads:/app/uploads hakka-learning-api
-```
-
-容器建置階段只用暫用 `DATABASE_URL` 產生 Prisma Client，不會連線資料庫；啟動容器時必須提供正式 `DATABASE_URL`，容器會先執行 migrations 與 seed，再啟動 API。
-
+- [ ] Keep `.env`, database credentials, LLM keys, and private recordings out of Git; commit only `.env.example`.
+- [ ] Run `npm test`, `npm run build`, and `cd frontend && npm run build`.
+- [ ] Verify Render's `FRONTEND_ORIGIN`, `VITE_API_BASE_URL`, `DATABASE_URL`, and `UPLOAD_DIR` values.
+- [ ] Confirm uploads use the persistent disk and production uses HTTPS.
+- [ ] Have Sixian romanization reviewed by qualified speakers or elders. Do not include unlicensed teaching materials, dictionaries, textbook excerpts, or recordings in seeds, tests, or commits.
+- [ ] Upload only recordings you created or have explicit rights to use, and retain source and license records.

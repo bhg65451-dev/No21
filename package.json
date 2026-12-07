@@ -1,34 +1,43 @@
 {
-  "name": "hakka-workplace-learning-api",
-  "version": "1.0.0",
-  "private": true,
-  "description": "客語職場學習平台 API",
-  "main": "dist/server.js",
-  "scripts": {
-    "dev": "tsx watch src/server.ts",
-    "build": "tsc",
-    "start": "node dist/server.js",
-    "db:generate": "prisma generate",
-    "db:push": "prisma db push",
-    "db:seed": "tsx prisma/seed.ts",
-    "postinstall": "prisma generate"
-  },
-  "prisma": { "seed": "tsx prisma/seed.ts" },
-  "engines": { "node": ">=20" },
-  "dependencies": {
-    "@prisma/client": "^6.19.0",
-    "cors": "^2.8.5",
-    "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "multer": "^2.0.2"
-  },
-  "devDependencies": {
-    "@types/cors": "^2.8.17",
-    "@types/express": "^5.0.0",
-    "@types/multer": "^2.0.0",
-    "@types/node": "^22.13.4",
-    "prisma": "^6.19.0",
-    "tsx": "^4.19.3",
-    "typescript": "^5.7.3"
-  }
+    "name":  "hakka-workplace-learning-api",
+    "version":  "1.0.0",
+    "private":  true,
+    "description":  "Hakka workplace learning API",
+    "main":  "dist/server.js",
+    "scripts":  {
+                    "dev":  "tsx watch src/server.ts",
+                    "build":  "tsc",
+                    "start":  "prisma migrate deploy \u0026\u0026 node dist/prisma/seed.js \u0026\u0026 node dist/server.js",
+                    "db:generate":  "prisma generate",
+                    "db:push":  "prisma db push",
+                    "db:seed":  "tsx prisma/seed.ts",
+                    "postinstall":  "node scripts/prisma-generate.cjs",
+                    "test":  "vitest run",
+                    "test:watch":  "vitest"
+                },
+    "prisma":  {
+                   "seed":  "tsx prisma/seed.ts"
+               },
+    "engines":  {
+                    "node":  "\u003e=20"
+                },
+    "dependencies":  {
+                         "@prisma/client":  "^6.19.0",
+                         "cors":  "^2.8.5",
+                         "dotenv":  "^16.4.7",
+                         "express":  "^4.21.2",
+                         "multer":  "^2.0.2",
+                         "prisma":  "^6.19.0"
+                     },
+    "devDependencies":  {
+                            "@types/cors":  "^2.8.17",
+                            "@types/express":  "^5.0.0",
+                            "@types/multer":  "^2.0.0",
+                            "@types/node":  "^22.13.4",
+                            "tsx":  "^4.19.3",
+                            "typescript":  "^5.7.3",
+                            "@types/supertest":  "^6.0.2",
+                            "supertest":  "^7.0.0",
+                            "vitest":  "^2.1.9"
+                        }
 }
